@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Recomendador de artistas · Grafos</title>
+<script src="https://unpkg.com/vis-network@9.1.9/standalone/umd/vis-network.min.js"></script>
+<style>
+:root{--bg:#0b0e14;--panel:#141922;--panel2:#1b2230;--borde:#262e3d;--txt:#e8ecf3;--sub:#8b95a7;--verde:#1db954;--verde2:#16a047}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:radial-gradient(1200px 600px at 10% -10%,#12301f 0,transparent 60%),var(--bg);color:var(--txt);font:15px/1.5 "Segoe UI",system-ui,sans-serif}
+header{padding:28px 32px 8px;display:flex;flex-wrap:wrap;gap:12px;align-items:end;justify-content:space-between}
+h1{margin:0;font-size:28px}h1 span{color:var(--verde)}
+h2{margin:14px 0 8px;font-size:22px}h3{margin:18px 0 6px}
+code{background:var(--panel2);padding:2px 6px;border-radius:6px}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chip{background:var(--panel2);border:1px solid var(--borde);border-radius:999px;padding:3px 12px;font-size:13px;color:var(--sub)}
+.chip.g{cursor:pointer}.chip.g:hover{border-color:var(--verde);color:var(--txt)}
+nav{display:flex;gap:6px;padding:12px 32px;flex-wrap:wrap}
+nav button,.seg button{background:none;border:1px solid transparent;color:var(--sub);padding:8px 16px;border-radius:999px;cursor:pointer;font:inherit}
+nav button:hover,.seg button:hover{color:var(--txt)}
+nav button.on,.seg button.on{background:var(--verde);color:#04130a;font-weight:600}
+.seg{display:inline-flex;gap:4px;background:var(--panel2);border-radius:999px;padding:4px;margin-bottom:10px}
+main{padding:8px 32px 48px;max-width:1300px;margin:auto}
+.card{background:var(--panel);border:1px solid var(--borde);border-radius:16px;padding:18px}
+.grid2{display:grid;grid-template-columns:minmax(320px,430px) 1fr;gap:16px}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px}
+@media(max-width:900px){.grid2{grid-template-columns:1fr}}
+input[type=text]{width:100%;background:var(--panel2);border:1px solid var(--borde);color:var(--txt);border-radius:12px;padding:12px 14px;font:inherit;outline:none}
+input[type=text]:focus{border-color:var(--verde)}
+.sug{list-style:none;margin:6px 0 0;padding:0;background:var(--panel2);border-radius:12px;overflow:hidden}
+.sug li{display:flex;gap:10px;align-items:center;padding:9px 14px;cursor:pointer}
+.sug li:hover{background:#243044}
+.sug span{color:var(--sub);font-size:12px;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sug em{font-style:normal;color:var(--verde);font-size:12px}
+.rec,.fila{padding:10px 12px;border-radius:12px;cursor:pointer;border:1px solid transparent}
+.rec:hover,.fila:hover{background:var(--panel2);border-color:var(--borde)}
+.top{display:flex;justify-content:space-between;gap:8px}
+.score{color:var(--verde);font-weight:600}
+.bar{height:6px;background:var(--panel2);border-radius:9px;margin:6px 0 4px;overflow:hidden}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--verde2),#7cffb2);border-radius:9px}
+small,.sub{color:var(--sub)}
+#rec-red,#cam-red{height:540px;border-radius:12px;background:#0e131b;border:1px solid var(--borde)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:16px}
+.stat{background:var(--panel2);border-radius:14px;padding:14px}
+.stat b{display:block;font-size:22px;color:var(--verde)}
+.stat span{color:var(--sub);font-size:13px}
+.big{font-size:26px;color:var(--verde)}
+.hist{display:flex;align-items:flex-end;gap:10px;height:160px;margin:12px 0 4px}
+.hist div{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%}
+.hist i{width:100%;background:linear-gradient(180deg,#7cffb2,var(--verde2));border-radius:8px 8px 0 0;min-height:3px}
+.hist small{margin-top:4px}
+table{border-collapse:collapse;width:100%}td,th{padding:8px 10px;border-bottom:1px solid var(--borde);text-align:left}
+.ruta{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:14px 0}
+.ruta b{background:var(--panel2);border:1px solid var(--verde);border-radius:999px;padding:4px 14px}
+.dos{display:grid;grid-template-columns:1fr 1fr auto;gap:12px;align-items:start;margin-bottom:12px}
+@media(max-width:800px){.dos{grid-template-columns:1fr}}
+.btn{background:var(--verde);color:#04130a;border:0;border-radius:12px;padding:12px 22px;font:inherit;font-weight:600;cursor:pointer}
+.btn:hover{background:#25d366}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>🎵 Recomendador de <span>artistas</span></h1>
+    <div class="sub">Explorando un grafo de colaboraciones de Spotify</div>
+  </div>
+  <div class="chips" id="resumen"></div>
+</header>
+
+<nav>
+  <button class="on" data-tab="t-rec">Recomendar</button>
+  <button data-tab="t-gen">Géneros</button>
+  <button data-tab="t-inf">Influyentes</button>
+  <button data-tab="t-com">Comunidades</button>
+  <button data-tab="t-cam">Camino</button>
+  <button data-tab="t-ana">Análisis</button>
+</nav>
+
+<main>
+  <section class="tab" id="t-rec">
+    <div class="grid2">
+      <div class="card">
+        <input type="text" id="rec-q" placeholder="Busca un artista (ej. Shakira)…" autocomplete="off">
+        <ul class="sug" id="rec-sug"></ul>
+        <div id="rec-ficha"><p class="sub">Elige un artista para ver sus recomendaciones y su red de colaboraciones.</p></div>
+        <div id="rec-lista"></div>
+      </div>
+      <div class="card">
+        <div id="rec-red"></div>
+        <p class="sub">Doble clic en un nodo para saltar a ese artista. Tamaño del nodo = popularidad; grosor de la línea = nº de colaboraciones.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="tab" id="t-gen">
+    <div class="card">
+      <input type="text" id="gen-q" list="gen-dl" placeholder="Escribe un género (pop, rock, reggaeton…)" autocomplete="off">
+      <datalist id="gen-dl"></datalist>
+      <div class="chips" id="gen-chips" style="margin:12px 0"></div>
+      <label><input type="radio" name="crit" value="popularidad" checked> Popularidad</label>
+      &nbsp;<label><input type="radio" name="crit" value="seguidores"> Seguidores</label>
+      <div id="gen-lista" style="margin-top:10px"></div>
+    </div>
+  </section>
+
+  <section class="tab" id="t-inf">
+    <div class="card">
+      <div class="seg" id="inf-seg">
+        <button data-m="pagerank" class="on">PageRank</button>
+        <button data-m="grado">Más colaboraciones</button>
+      </div>
+      <p class="sub">PageRank: un artista es importante si colabora con artistas importantes. Clic en un artista para ver su red.</p>
+      <div id="inf-lista"></div>
+    </div>
+  </section>
+
+  <section class="tab" id="t-com">
+    <p class="sub">Grupos de artistas muy conectados entre sí, detectados con el algoritmo de Louvain.</p>
+    <div class="cards" id="com-grid"></div>
+  </section>
+
+  <section class="tab" id="t-cam">
+    <div class="card">
+      <div class="dos">
+        <div><input type="text" id="cam-a" placeholder="Artista de origen" autocomplete="off"><ul class="sug" id="cam-a-sug"></ul></div>
+        <div><input type="text" id="cam-b" placeholder="Artista de destino" autocomplete="off"><ul class="sug" id="cam-b-sug"></ul></div>
+        <button class="btn" id="cam-go">Buscar camino</button>
+      </div>
+      <div id="cam-txt"></div>
+      <div id="cam-red" hidden></div>
+    </div>
+  </section>
+
+  <section class="tab" id="t-ana">
+    <div class="stats" id="ana-stats"></div>
+    <div class="card">
+      <h3 style="margin-top:0">Distribución de colaboradores por artista</h3>
+      <div class="hist" id="ana-hist"></div>
+      <p class="sub">Pocos artistas concentran muchísimas colaboraciones: es una red «libre de escala» típica.</p>
+    </div>
+    <div class="card" style="margin-top:16px">
+      <h3 style="margin-top:0">Algoritmos usados</h3>
+      <table>
+        <tr><th>Función</th><th>Algoritmo</th><th>Coste</th></tr>
+        <tr><td>Recomendar</td><td>Vecinos a 1 y 2 saltos (BFS) + similitud de Jaccard</td><td>O(grado²) por consulta</td></tr>
+        <tr><td>Influyentes</td><td>PageRank (iteración de potencia)</td><td>O(k·(V+E))</td></tr>
+        <tr><td>Comunidades</td><td>Louvain (maximiza la modularidad)</td><td>≈ O(E·log V)</td></tr>
+        <tr><td>Camino</td><td>Búsqueda en anchura (BFS)</td><td>O(V+E)</td></tr>
+        <tr><td>Más conectados</td><td>Grado ponderado</td><td>O(V+E)</td></tr>
+      </table>
+    </div>
+  </section>
+</main>
+
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmt = n => Number(n).toLocaleString("es-ES");
+
+async function api(ruta, params = {}) {
+  const r = await fetch(ruta + "?" + new URLSearchParams(params));
+  const d = await r.json();
+  if (d && d.error) throw new Error(d.error);
+  return d;
+}
+
+/* ---------- Dibujo de grafos ---------- */
+function dibujar(cont, datos, alClick, extra = {}) {
+  const nodos = new vis.DataSet(datos.nodos.map(n => {
+    const dest = n.id === datos.centro || n.destacado;
+    return {
+      id: n.id, label: n.label, value: Math.max(n.pop, 1),
+      color: dest ? { background: "#1db954", border: "#ffffff" } : { background: "#243044", border: "#1db954" },
+      font: { color: "#e8ecf3", size: 14 }
+    };
+  }));
+  const aristas = new vis.DataSet(datos.aristas.map(a => ({
+    from: a.from, to: a.to, value: a.value, color: { color: "#3b4a63", highlight: "#1db954" }
+  })));
+  const opciones = Object.assign({
+    nodes: { shape: "dot", borderWidth: 2, scaling: { min: 10, max: 32 } },
+    edges: { smooth: false, scaling: { min: 1, max: 7 } },
+    physics: { stabilization: { iterations: 120 }, barnesHut: { springLength: 130, avoidOverlap: 0.3 } },
+    interaction: { hover: true }
+  }, extra);
+  const red = new vis.Network(cont, { nodes: nodos, edges: aristas }, opciones);
+  if (alClick) red.on("doubleClick", p => { if (p.nodes.length) alClick(p.nodes[0]); });
+  return red;
+}
+
+/* ---------- Buscador con sugerencias ---------- */
+function buscador(input, lista, alElegir) {
+  let t;
+  input.addEventListener("input", () => {
+    clearTimeout(t);
+    const q = input.value.trim();
+    if (q.length < 2) { lista.innerHTML = ""; return; }
+    t = setTimeout(async () => {
+      const res = await api("/api/buscar", { q });
+      lista.innerHTML = res.map(a =>
+        `<li data-id="${esc(a.id)}"><b>${esc(a.nombre)}</b><span>${esc(a.generos)}</span><em>${a.popularidad}</em></li>`).join("");
+      lista.querySelectorAll("li").forEach(li => li.onclick = () => {
+        const a = res.find(x => x.id === li.dataset.id);
+        input.value = a.nombre; lista.innerHTML = ""; alElegir(a.id);
+      });
+    }, 250);
+  });
+}
+
+function pintarBarras(cont, items) {
+  const max = Math.max(...items.map(i => i.valor), 1);
+  cont.innerHTML = items.map((it, k) => `
+    <div class="fila" data-id="${esc(it.id)}">
+      <div class="top"><span><span class="sub">${k + 1}.</span> <b>${esc(it.titulo)}</b> <small>${esc(it.sub || "")}</small></span><span>${esc(it.texto)}</span></div>
+      <div class="bar"><i style="width:${it.valor / max * 100}%"></i></div>
+    </div>`).join("");
+  cont.querySelectorAll(".fila").forEach(el => el.onclick = () => irAArtista(el.dataset.id));
+}
+
+/* ---------- Pestañas ---------- */
+const cargadores = { "t-gen": iniciarGeneros, "t-inf": cargarInfluyentes, "t-com": cargarComunidades, "t-ana": cargarAnalisis };
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
+  document.querySelectorAll("nav button").forEach(x => x.classList.toggle("on", x === b));
+  document.querySelectorAll("section.tab").forEach(s => s.hidden = s.id !== b.dataset.tab);
+  (cargadores[b.dataset.tab] || (() => {}))();
+});
+document.querySelectorAll("section.tab").forEach((s, k) => s.hidden = k !== 0);
+
+function irAArtista(id) {
+  document.querySelector('nav button[data-tab="t-rec"]').click();
+  elegirArtista(id);
+}
+
+/* ---------- Recomendar ---------- */
+buscador($("#rec-q"), $("#rec-sug"), elegirArtista);
+
+async function elegirArtista(id) {
+  try {
+    const [a, recs, vec] = await Promise.all([
+      api("/api/artista", { id }),
+      api("/api/recomendar", { id, n: 12 }),
+      api("/api/vecindario", { id, n: 25 })
+    ]);
+    const com = a.comunidad
+      ? `<span class="chip">Comunidad: ${esc(a.comunidad.generos.join(", ") || "sin género")} · ${fmt(a.comunidad.tamano)} artistas</span>` : "";
+    const puesto = a.puesto_pagerank ? `<span class="chip">PageRank #${fmt(a.puesto_pagerank)}</span>` : "";
+    $("#rec-ficha").innerHTML = `
+      <h2>${esc(a.nombre)}</h2>
+      <div class="chips">${a.generos.slice(0, 8).map(g => `<span class="chip">${esc(g)}</span>`).join("")}</div>
+      <div class="chips" style="margin-top:8px">
+        <span class="chip">Popularidad ${a.popularidad}</span>
+        <span class="chip">${fmt(a.seguidores)} seguidores</span>
+        <span class="chip">${a.colaboradores} colaboradores</span>${puesto}${com}
+      </div>
+      <h3>Te recomendamos</h3>`;
+    const max = recs.length ? recs[0]["Puntuación"] : 1;
+    $("#rec-lista").innerHTML = recs.map(r => `
+      <div class="rec" data-id="${esc(r.id)}">
+        <div class="top"><b>${esc(r.Artista)}</b><span class="score">${Math.round(r["Puntuación"] * 100)}%</span></div>
+        <div class="bar"><i style="width:${r["Puntuación"] / max * 100}%"></i></div>
+        <small>${esc(r.Motivo)}</small>
+      </div>`).join("") || `<p class="sub">Sin recomendaciones para este artista.</p>`;
+    $("#rec-lista").querySelectorAll(".rec").forEach(el => el.onclick = () => elegirArtista(el.dataset.id));
+    dibujar($("#rec-red"), vec, elegirArtista);
+  } catch (e) {
+    $("#rec-ficha").innerHTML = `<p class="sub">${esc(e.message)}</p>`;
+  }
+}
+
+/* ---------- Géneros ---------- */
+let generosIniciados = false;
+async function iniciarGeneros() {
+  if (generosIniciados) return;
+  generosIniciados = true;
+  const gs = await api("/api/generos");
+  $("#gen-chips").innerHTML = gs.map(g => `<span class="chip g" data-g="${esc(g.genero)}">${esc(g.genero)} · ${fmt(g.artistas)}</span>`).join("");
+  $("#gen-chips").querySelectorAll(".chip").forEach(c => c.onclick = () => { $("#gen-q").value = c.dataset.g; cargarGenero(); });
+}
+$("#gen-q").addEventListener("input", async () => {
+  const gs = await api("/api/generos", { q: $("#gen-q").value.trim() });
+  $("#gen-dl").innerHTML = gs.map(g => `<option value="${esc(g.genero)}">`).join("");
+});
+$("#gen-q").addEventListener("change", cargarGenero);
+document.querySelectorAll("input[name=crit]").forEach(r => r.onchange = cargarGenero);
+
+async function cargarGenero() {
+  const genero = $("#gen-q").value.trim().toLowerCase();
+  if (!genero) return;
+  const criterio = document.querySelector("input[name=crit]:checked").value;
+  const key = criterio === "seguidores" ? "Seguidores" : "Popularidad";
+  try {
+    const filas = await api("/api/top", { genero, criterio });
+    pintarBarras($("#gen-lista"), filas.map(f => ({ id: f.id, titulo: f.Artista, valor: f[key], texto: fmt(f[key]) })));
+  } catch (e) {
+    $("#gen-lista").innerHTML = `<p class="sub">${esc(e.message)}</p>`;
+  }
+}
+
+/* ---------- Influyentes ---------- */
+let metodo = "pagerank";
+document.querySelectorAll("#inf-seg button").forEach(b => b.onclick = () => {
+  metodo = b.dataset.m;
+  document.querySelectorAll("#inf-seg button").forEach(x => x.classList.toggle("on", x === b));
+  cargarInfluyentes();
+});
+async function cargarInfluyentes() {
+  const filas = await api("/api/influyentes", { metodo });
+  pintarBarras($("#inf-lista"), filas.map(f => ({ id: f.id, titulo: f.Artista, valor: f.valor, texto: fmt(f.valor), sub: f.detalle })));
+}
+
+/* ---------- Comunidades ---------- */
+let comCargadas = false;
+async function cargarComunidades() {
+  if (comCargadas) return;
+  const cs = await api("/api/comunidades");
+  if (!cs.length) {
+    $("#com-grid").innerHTML = `<p class="sub">Aún no hay análisis. Ejecuta <code>python src/analisis.py</code> y reinicia el servidor.</p>`;
+    return;
+  }
+  $("#com-grid").innerHTML = cs.map(c => `
+    <div class="card">
+      <div class="chips">${c.generos.map(g => `<span class="chip">${esc(g)}</span>`).join("") || '<span class="chip">sin género</span>'}</div>
+      <p><b class="big">${fmt(c.tamano)}</b> <span class="sub">artistas</span></p>
+      <p class="sub">${c.top.map(esc).join(" · ")}</p>
+    </div>`).join("");
+  comCargadas = true;
+}
+
+/* ---------- Camino ---------- */
+let idA = null, idB = null;
+buscador($("#cam-a"), $("#cam-a-sug"), id => idA = id);
+buscador($("#cam-b"), $("#cam-b-sug"), id => idB = id);
+$("#cam-go").onclick = async () => {
+  if (!idA || !idB) { $("#cam-txt").innerHTML = `<p class="sub">Elige los dos artistas de la lista de sugerencias.</p>`; return; }
+  try {
+    const d = await api("/api/camino", { a: idA, b: idB });
+    if (!d.ruta) {
+      $("#cam-txt").innerHTML = `<p class="sub">No hay conexión entre ellos en este grafo.</p>`;
+      $("#cam-red").hidden = true;
+      return;
+    }
+    $("#cam-txt").innerHTML = `<div class="ruta">${d.nodos.map(n => `<b>${esc(n.label)}</b>`).join(" → ")}</div>
+      <p class="sub">${d.ruta.length - 1} saltos de separación</p>`;
+    $("#cam-red").hidden = false;
+    dibujar($("#cam-red"), d, null, {
+      layout: { hierarchical: { direction: "LR", sortMethod: "directed", levelSeparation: 200 } },
+      physics: false
+    });
+  } catch (e) {
+    $("#cam-txt").innerHTML = `<p class="sub">${esc(e.message)}</p>`;
+  }
+};
+
+/* ---------- Análisis ---------- */
+let anaCargado = false;
+async function cargarAnalisis() {
+  if (anaCargado) return;
+  const d = await api("/api/info");
+  const m = d.metricas;
+  if (!m) {
+    $("#ana-stats").innerHTML = `<p class="sub">Aún no hay análisis. Ejecuta <code>python src/analisis.py</code> y reinicia el servidor.</p>`;
+    return;
+  }
+  const t = [
+    ["Artistas (nodos)", fmt(m.artistas)],
+    ["Colaboraciones (aristas)", fmt(m.colaboraciones)],
+    ["Artistas sin colaboraciones", fmt(m.aislados)],
+    ["Densidad", m.densidad.toExponential(2)],
+    ["Grado medio (conectados)", m.grado_medio.toFixed(1)],
+    ["Componentes conexas", fmt(m.componentes)],
+    ["Componente gigante", fmt(m.gigante) + " artistas"],
+    ["Clustering medio (muestra)", m.clustering.toFixed(3)],
+    ["Diámetro (estimado)", m.diametro_estimado],
+    ["Distancia media (estimada)", m.distancia_media.toFixed(2)]
+  ];
+  $("#ana-stats").innerHTML = t.map(([n, v]) => `<div class="stat"><b>${v}</b><span>${n}</span></div>`).join("");
+  const max = Math.max(...m.histograma.map(h => h.artistas), 1);
+  $("#ana-hist").innerHTML = m.histograma.map(h =>
+    `<div><small>${fmt(h.artistas)}</small><i style="height:${h.artistas / max * 100}%"></i><small>${h.rango}</small></div>`).join("");
+  anaCargado = true;
+}
+
+api("/api/info").then(d => {
+  $("#resumen").innerHTML = `<span class="chip">${fmt(d.artistas)} artistas</span><span class="chip">${fmt(d.colaboraciones)} colaboraciones</span>`;
+});
+</script>
+</body>
+</html>
